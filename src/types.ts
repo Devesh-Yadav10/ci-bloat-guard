@@ -16,6 +16,7 @@ export interface GuardConfig {
   baseBranch: string;
   baselineRuns: number;
   testReportPaths: string[];
+  testFilePatterns: string[];
   slowTestThresholdMs: number;
   topSlowTests: number;
   enableBloatScan: boolean;

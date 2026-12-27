@@ -8,6 +8,32 @@ import {
 import { PullRequestDiffFile } from '../src/types';
 
 describe('bloatScanner', () => {
+  it('extends test patterns while preserving defaults, fixture precedence and source counts', () => {
+    const files: PullRequestDiffFile[] = [
+      { filename: 'qa/case.ts', status: 'added', additions: 2, deletions: 0,
+        patch: '@@ -0,0 +1,2 @@\n+await page.waitForTimeout(2000);\n+await fetch("https://api.stripe.com/v1");' },
+      { filename: 'it/nested/case.js', status: 'added', additions: 4, deletions: 0 },
+      { filename: 'tests/default.test.ts', status: 'added', additions: 3, deletions: 0 },
+      { filename: 'qa/fixtures/payload.json', status: 'added', additions: 100, deletions: 0, sizeBytes: 200 * 1024 },
+      { filename: 'src/main.ts', status: 'added', additions: 1, deletions: 0 },
+      { filename: 'qaish/case.ts', status: 'added', additions: 1, deletions: 0 },
+    ];
+    const options = { maxFixtureKb: 100, maxTestToSrcRatio: 2, minTestLinesForRatio: 5 };
+    const defaults = scanPullRequestDiff(files, options);
+    expect(defaults.testFilesChanged).toBe(1);
+    expect(defaults.addedTestLines).toBe(3);
+    expect(defaults.addedSourceLines).toBe(8);
+    const result = scanPullRequestDiff(files, {
+      ...options, testFilePatterns: ['qa/**/*.{ts,json}', 'it/**/*.js'],
+    });
+    expect(result.testFilesChanged).toBe(3);
+    expect(result.addedTestLines).toBe(9);
+    expect(result.addedSourceLines).toBe(2);
+    expect(result.findings.map((f) => f.ruleId)).toEqual(expect.arrayContaining([
+      'hardcoded-sleep', 'unmocked-network', 'oversized-fixture', 'test-to-source-ratio',
+    ]));
+  });
+
   it('extracts accurate line numbers and preserves added lines starting with ++', () => {
     const patch = `--- a/tests/counter.test.ts
 +++ b/tests/counter.test.ts
@@ -178,7 +204,10 @@ describe('bloatScanner', () => {
     expect(result.findings[1].line).toBe(2);
   });
 
-  it('excludes fixture/snapshot lines from addedTestLines while flagging oversized fixtures and duplicate test blocks', () => {
+  it.each([
+    ['tests/math.test.ts', []],
+    ['qa/math.ts', ['qa/**/*.ts']],
+  ] as const)('excludes fixtures and flags duplicate test blocks in %s', (filename, patterns) => {
     const files: PullRequestDiffFile[] = [
       {
         filename: 'src/math.ts',
@@ -201,7 +230,7 @@ describe('bloatScanner', () => {
         sizeBytes: 20 * 1024, // small fixture, should NOT inflate test line count
       },
       {
-        filename: 'tests/math.test.ts',
+        filename,
         status: 'added',
         additions: 180,
         deletions: 0,
@@ -225,6 +254,7 @@ describe('bloatScanner', () => {
       maxFixtureKb: 100,
       maxTestToSrcRatio: 5,
       minTestLinesForRatio: 150,
+      testFilePatterns: [...patterns],
     });
 
     // Fixture/snapshot files must NOT inflate testFilesChanged or addedTestLines

@@ -32,6 +32,79 @@ var import_node_path3 = require("node:path");
 // src/bloatScanner.ts
 var import_node_fs = require("node:fs");
 var import_node_path = require("node:path");
+
+// src/pathPatterns.ts
+function expandBraces(pattern) {
+  const start = pattern.indexOf("{");
+  if (start === -1) {
+    return [pattern];
+  }
+  let depth = 0;
+  let end = -1;
+  const options = [];
+  let optionStart = start + 1;
+  for (let i = start; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        options.push(pattern.slice(optionStart, i));
+        end = i;
+        break;
+      }
+    } else if (ch === "," && depth === 1) {
+      options.push(pattern.slice(optionStart, i));
+      optionStart = i + 1;
+    }
+  }
+  if (end === -1 || options.length === 0) {
+    return [pattern];
+  }
+  const prefix = pattern.slice(0, start);
+  const suffix = pattern.slice(end + 1);
+  const expanded = [];
+  for (const opt of options) {
+    for (const sub of expandBraces(`${prefix}${opt}${suffix}`)) {
+      expanded.push(sub);
+    }
+  }
+  return expanded;
+}
+function globToRegExp(pattern) {
+  const normalized = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
+  let regexStr = "^";
+  let i = 0;
+  while (i < normalized.length) {
+    const ch = normalized[i];
+    if (ch === "*" && normalized[i + 1] === "*") {
+      if (normalized[i + 2] === "/") {
+        regexStr += "(?:.*/)?";
+        i += 3;
+      } else {
+        regexStr += ".*";
+        i += 2;
+      }
+    } else if (ch === "*") {
+      regexStr += "[^/]*";
+      i += 1;
+    } else if (ch === "?") {
+      regexStr += "[^/]";
+      i += 1;
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      regexStr += `\\${ch}`;
+      i += 1;
+    } else {
+      regexStr += ch;
+      i += 1;
+    }
+  }
+  regexStr += "$";
+  return new RegExp(regexStr);
+}
+
+// src/bloatScanner.ts
 var TEST_FILE_PATTERNS = [
   /(^|\/)(__tests__|tests?|specs?|e2e|integration)(\/|$)/i,
   /\.(test|spec)\.[cm]?[jt]sx?$/i,
@@ -96,9 +169,12 @@ var LOCAL_OR_MOCK_HOSTS = /* @__PURE__ */ new Set([
   "test.local"
 ]);
 var MOCK_CONTEXT_HINT = /\b(mock|stub|nock|msw|intercept|responses\.add|httpretty|wiremock|vi\.fn|jest\.fn|fake)\b/i;
-function isTestFile(filename) {
+function compileTestFilePatterns(patterns = []) {
+  return patterns.flatMap(expandBraces).map(globToRegExp);
+}
+function isTestFile(filename, extraPatterns = []) {
   const normalized = filename.replace(/\\/g, "/");
-  return TEST_FILE_PATTERNS.some((p) => p.test(normalized));
+  return TEST_FILE_PATTERNS.some((p) => p.test(normalized)) || extraPatterns.some((p) => p.test(normalized));
 }
 function isFixtureOrSnapshotFile(filename) {
   const normalized = filename.replace(/\\/g, "/");
@@ -356,10 +432,11 @@ function scanPullRequestDiff(files, options) {
   let testFilesChanged = 0;
   let addedTestLines = 0;
   let addedSourceLines = 0;
+  const extraPatterns = compileTestFilePatterns(options.testFilePatterns);
   const duplicateBodyMap = /* @__PURE__ */ new Map();
   for (const file of files) {
     const isFixture = isFixtureOrSnapshotFile(file.filename);
-    const isTest = !isFixture && isTestFile(file.filename);
+    const isTest = !isFixture && isTestFile(file.filename, extraPatterns);
     if (isTest) {
       testFilesChanged += 1;
       addedTestLines += file.additions;
@@ -4775,75 +4852,6 @@ function splitReportPaths(raw) {
   }
   return results;
 }
-function expandBraces(pattern) {
-  const start = pattern.indexOf("{");
-  if (start === -1) {
-    return [pattern];
-  }
-  let depth = 0;
-  let end = -1;
-  const options = [];
-  let optionStart = start + 1;
-  for (let i = start; i < pattern.length; i += 1) {
-    const ch = pattern[i];
-    if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        options.push(pattern.slice(optionStart, i));
-        end = i;
-        break;
-      }
-    } else if (ch === "," && depth === 1) {
-      options.push(pattern.slice(optionStart, i));
-      optionStart = i + 1;
-    }
-  }
-  if (end === -1 || options.length === 0) {
-    return [pattern];
-  }
-  const prefix = pattern.slice(0, start);
-  const suffix = pattern.slice(end + 1);
-  const expanded = [];
-  for (const opt of options) {
-    for (const sub of expandBraces(`${prefix}${opt}${suffix}`)) {
-      expanded.push(sub);
-    }
-  }
-  return expanded;
-}
-function globToRegExp(pattern) {
-  const normalized = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
-  let regexStr = "^";
-  let i = 0;
-  while (i < normalized.length) {
-    const ch = normalized[i];
-    if (ch === "*" && normalized[i + 1] === "*") {
-      if (normalized[i + 2] === "/") {
-        regexStr += "(?:.*/)?";
-        i += 3;
-      } else {
-        regexStr += ".*";
-        i += 2;
-      }
-    } else if (ch === "*") {
-      regexStr += "[^/]*";
-      i += 1;
-    } else if (ch === "?") {
-      regexStr += "[^/]";
-      i += 1;
-    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
-      regexStr += `\\${ch}`;
-      i += 1;
-    } else {
-      regexStr += ch;
-      i += 1;
-    }
-  }
-  regexStr += "$";
-  return new RegExp(regexStr);
-}
 var IGNORED_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "dist"]);
 function staticGlobPrefix(pattern) {
   const normalized = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -5327,6 +5335,7 @@ Usage:
 Options:
   --base <ref>                 Git base ref to diff against (default: HEAD)
   --reports <paths>            Comma-separated JUnit XML or Jest/Vitest JSON report paths/globs
+  --test-file-patterns <globs>  Extra comma/newline-separated test-file globs
   --slow-ms <ms>               Slow test threshold in ms (default: 2000)
   --max-fixture-kb <kb>        Fixture/snapshot size warning limit in KB (default: 100)
   --max-bloat-findings <n>     Exit code 1 if high-severity findings exceed <n> (default: -1, disabled)
@@ -5334,7 +5343,8 @@ Options:
   --help                       Show this help message
 `);
 }
-function collectUntrackedDiffFiles(cwd) {
+function collectUntrackedDiffFiles(cwd, testFilePatterns = []) {
+  const extraPatterns = compileTestFilePatterns(testFilePatterns);
   let rawList = "";
   try {
     rawList = (0, import_node_child_process.execFileSync)("git", ["ls-files", "--others", "--exclude-standard"], {
@@ -5358,7 +5368,7 @@ function collectUntrackedDiffFiles(cwd) {
       continue;
     }
     const isFixture = isFixtureOrSnapshotFile(relPath);
-    const isTest = !isFixture && isTestFile(relPath);
+    const isTest = !isFixture && isTestFile(relPath, extraPatterns);
     const isSource = !isFixture && !isTest && isSourceCodeFile(relPath);
     let patch;
     let additions = 0;
@@ -5397,6 +5407,7 @@ ${msg}` : msg;
   }
   const baseRef = getArgValue(argv, "--base") ?? "HEAD";
   const reportsArg = getArgValue(argv, "--reports") ?? "";
+  const testFilePatterns = splitReportPaths(getArgValue(argv, "--test-file-patterns") ?? "");
   const slowMs = Number(getArgValue(argv, "--slow-ms") ?? "2000");
   const maxFixtureKb = Number(getArgValue(argv, "--max-fixture-kb") ?? "100");
   const maxBloatFindings = Number(getArgValue(argv, "--max-bloat-findings") ?? "-1");
@@ -5415,7 +5426,7 @@ ${msg}` : msg;
   }
   const trackedFiles = parseRawUnifiedDiff(rawDiff);
   const trackedSet = new Set(trackedFiles.map((f) => f.filename));
-  const untrackedFiles = collectUntrackedDiffFiles(cwd).filter(
+  const untrackedFiles = collectUntrackedDiffFiles(cwd, testFilePatterns).filter(
     (f) => !trackedSet.has(f.filename)
   );
   const diffFiles = [...trackedFiles, ...untrackedFiles];
@@ -5423,6 +5434,7 @@ ${msg}` : msg;
     maxFixtureKb: Number.isFinite(maxFixtureKb) ? maxFixtureKb : 100,
     maxTestToSrcRatio: 5,
     minTestLinesForRatio: 150,
+    testFilePatterns,
     cwd
   });
   const reportPatterns = splitReportPaths(reportsArg);

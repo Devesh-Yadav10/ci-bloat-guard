@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  compileTestFilePatterns,
   isFixtureOrSnapshotFile,
   isSourceCodeFile,
   isTestFile,
@@ -36,6 +37,7 @@ Usage:
 Options:
   --base <ref>                 Git base ref to diff against (default: HEAD)
   --reports <paths>            Comma-separated JUnit XML or Jest/Vitest JSON report paths/globs
+  --test-file-patterns <globs>  Extra comma/newline-separated test-file globs
   --slow-ms <ms>               Slow test threshold in ms (default: 2000)
   --max-fixture-kb <kb>        Fixture/snapshot size warning limit in KB (default: 100)
   --max-bloat-findings <n>     Exit code 1 if high-severity findings exceed <n> (default: -1, disabled)
@@ -44,7 +46,8 @@ Options:
 `);
 }
 
-export function collectUntrackedDiffFiles(cwd: string): PullRequestDiffFile[] {
+export function collectUntrackedDiffFiles(cwd: string, testFilePatterns: string[] = []): PullRequestDiffFile[] {
+  const extraPatterns = compileTestFilePatterns(testFilePatterns);
   let rawList = '';
   try {
     rawList = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
@@ -74,7 +77,7 @@ export function collectUntrackedDiffFiles(cwd: string): PullRequestDiffFile[] {
     }
 
     const isFixture = isFixtureOrSnapshotFile(relPath);
-    const isTest = !isFixture && isTestFile(relPath);
+    const isTest = !isFixture && isTestFile(relPath, extraPatterns);
     const isSource = !isFixture && !isTest && isSourceCodeFile(relPath);
 
     let patch: string | undefined;
@@ -131,6 +134,7 @@ export function runCli(
 
   const baseRef = getArgValue(argv, '--base') ?? 'HEAD';
   const reportsArg = getArgValue(argv, '--reports') ?? '';
+  const testFilePatterns = splitReportPaths(getArgValue(argv, '--test-file-patterns') ?? '');
   const slowMs = Number(getArgValue(argv, '--slow-ms') ?? '2000');
   const maxFixtureKb = Number(getArgValue(argv, '--max-fixture-kb') ?? '100');
   const maxBloatFindings = Number(getArgValue(argv, '--max-bloat-findings') ?? '-1');
@@ -151,7 +155,7 @@ export function runCli(
 
   const trackedFiles = parseRawUnifiedDiff(rawDiff);
   const trackedSet = new Set(trackedFiles.map((f) => f.filename));
-  const untrackedFiles = collectUntrackedDiffFiles(cwd).filter(
+  const untrackedFiles = collectUntrackedDiffFiles(cwd, testFilePatterns).filter(
     (f) => !trackedSet.has(f.filename)
   );
   const diffFiles = [...trackedFiles, ...untrackedFiles];
@@ -160,6 +164,7 @@ export function runCli(
     maxFixtureKb: Number.isFinite(maxFixtureKb) ? maxFixtureKb : 100,
     maxTestToSrcRatio: 5,
     minTestLinesForRatio: 150,
+    testFilePatterns,
     cwd,
   });
 

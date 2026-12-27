@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { BloatFinding, BloatScanResult, PullRequestDiffFile } from './types';
+import { expandBraces, globToRegExp } from './pathPatterns';
 
 export interface AddedDiffLine {
   lineNumber: number;
@@ -12,6 +13,7 @@ export interface BloatScanOptions {
   maxTestToSrcRatio: number;
   minTestLinesForRatio: number;
   cwd?: string;
+  testFilePatterns?: string[];
 }
 
 const TEST_FILE_PATTERNS = [
@@ -89,9 +91,14 @@ const LOCAL_OR_MOCK_HOSTS = new Set([
 
 const MOCK_CONTEXT_HINT = /\b(mock|stub|nock|msw|intercept|responses\.add|httpretty|wiremock|vi\.fn|jest\.fn|fake)\b/i;
 
-export function isTestFile(filename: string): boolean {
+export function compileTestFilePatterns(patterns: string[] = []): RegExp[] {
+  return patterns.flatMap(expandBraces).map(globToRegExp);
+}
+
+export function isTestFile(filename: string, extraPatterns: RegExp[] = []): boolean {
   const normalized = filename.replace(/\\/g, '/');
-  return TEST_FILE_PATTERNS.some((p) => p.test(normalized));
+  return TEST_FILE_PATTERNS.some((p) => p.test(normalized)) ||
+    extraPatterns.some((p) => p.test(normalized));
 }
 
 export function isFixtureOrSnapshotFile(filename: string): boolean {
@@ -422,6 +429,7 @@ export function scanPullRequestDiff(
   let testFilesChanged = 0;
   let addedTestLines = 0;
   let addedSourceLines = 0;
+  const extraPatterns = compileTestFilePatterns(options.testFilePatterns);
 
   const duplicateBodyMap = new Map<
     string,
@@ -430,7 +438,7 @@ export function scanPullRequestDiff(
 
   for (const file of files) {
     const isFixture = isFixtureOrSnapshotFile(file.filename);
-    const isTest = !isFixture && isTestFile(file.filename);
+    const isTest = !isFixture && isTestFile(file.filename, extraPatterns);
 
     if (isTest) {
       testFilesChanged += 1;

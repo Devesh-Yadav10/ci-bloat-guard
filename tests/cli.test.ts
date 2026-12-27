@@ -6,6 +6,26 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli';
 
 describe('local CLI', () => {
+  it('uses custom patterns for both tracked and untracked test patches', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-cli-custom-'));
+    try {
+      execFileSync('git', ['init', '-b', 'main'], { cwd: dir, stdio: 'ignore' });
+      mkdirSync(join(dir, 'qa'));
+      mkdirSync(join(dir, 'it'));
+      writeFileSync(join(dir, 'qa', 'tracked.ts'), 'const ok = true;\n');
+      execFileSync('git', ['add', '.'], { cwd: dir, stdio: 'ignore' });
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' });
+      writeFileSync(join(dir, 'qa', 'tracked.ts'), 'const ok = true;\nawait page.waitForTimeout(2000);\n');
+      writeFileSync(join(dir, 'it', 'untracked.js'), 'await page.waitForTimeout(2000);\n');
+      const res = runCli(['--test-file-patterns', 'qa/**/*.ts,it/**/*.js', '--json'], dir);
+      expect(res.report?.bloat?.addedTestLines).toBe(2);
+      expect(res.report?.bloat?.addedSourceLines).toBe(0);
+      expect(res.report?.bloat?.findings.filter((f) => f.ruleId === 'hardcoded-sleep')).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('scans untracked test files, oversized fixtures, and brace-glob test reports', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-cli-'));
     try {

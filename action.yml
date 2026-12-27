@@ -30,6 +30,10 @@ inputs:
     description: 'Comma or newline-separated paths/globs to JUnit XML, Jest/Vitest JSON, Go test JSONL or Playwright JSON test reports.'
     required: false
     default: ''
+  test-file-patterns:
+    description: 'Extra comma or newline-separated repository-relative test-file globs; extends built-in patterns.'
+    required: false
+    default: ''
   slow-test-threshold-ms:
     description: 'Flag individual tests slower than this duration in milliseconds.'
     required: false

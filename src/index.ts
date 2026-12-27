@@ -48,6 +48,7 @@ export function readConfigFromInputs(): GuardConfig {
     baseBranch: core.getInput('base-branch').trim(),
     baselineRuns: Math.max(0, Math.floor(parseNumberInput('baseline-runs', 5))),
     testReportPaths: splitReportPaths(core.getInput('test-report-paths')),
+    testFilePatterns: splitReportPaths(core.getInput('test-file-patterns')),
     slowTestThresholdMs: Math.max(1, parseNumberInput('slow-test-threshold-ms', 2000)),
     topSlowTests: Math.max(1, Math.floor(parseNumberInput('top-slow-tests', 10))),
     enableBloatScan: parseBooleanInput('enable-bloat-scan', true),
@@ -389,6 +390,7 @@ export async function run(): Promise<void> {
           maxFixtureKb: config.maxFixtureKb,
           maxTestToSrcRatio: config.maxTestToSrcRatio,
           minTestLinesForRatio: config.minTestLinesForRatio,
+          testFilePatterns: config.testFilePatterns,
           cwd: process.cwd(),
         });
         emitBloatAnnotations(bloatResult.findings);

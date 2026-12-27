@@ -155,6 +155,9 @@ npx github:chrischarli/ci-bloat-guard#v0.2.3 --base origin/main --reports "repor
 
 # Fail locally (exit code 1) if any high-severity test bloat findings exist
 npx github:chrischarli/ci-bloat-guard --base origin/main --max-bloat-findings 0
+
+# Include project-specific test directories
+npx github:chrischarli/ci-bloat-guard --base origin/main --test-file-patterns "qa/**/*.ts,it/**/*.js"
 ```
 
 ### Install globally with `npm`
@@ -184,6 +187,7 @@ Once installed globally, run `ci-bloat-guard --base origin/main` in any Git repo
 | `base-branch` | PR base branch | Branch used to calculate rolling baseline CI metrics. |
 | `baseline-runs` | `5` | Number of recent successful base-branch runs to average (`0` disables baseline lookup). |
 | `test-report-paths` | `''` | Comma or newline-separated paths/globs (including `{xml,json,jsonl}` braces) to JUnit XML, Jest/Vitest JSON, Go test JSONL or Playwright JSON reports. |
+| `test-file-patterns` | `''` | Extra comma or newline-separated repository-relative globs, e.g. `qa/**/*.ts,it/**/*.js`. Extends built-in test detection; fixtures and snapshots retain precedence. |
 | `slow-test-threshold-ms` | `2000` | Threshold in milliseconds to flag individual slow tests. |
 | `top-slow-tests` | `10` | Maximum number of slowest tests listed in the report. |
 | `enable-bloat-scan` | `true` | Enable static AI test bloat scanning on PR diff lines. |
@@ -249,7 +253,7 @@ with:
 `ci-bloat-guard` uses a lightweight, zero-AST scanner to stay fast and language-agnostic across JS/TS, Python, Go, Rust, and Java:
 
 - **JSX text apostrophes** (e.g. `render(<p>Don't panic</p>); await page.waitForTimeout(1000);`): an apostrophe in inline JSX prose can mask the remainder of that line.
-- **Heuristic test-file detection**: files are classified by common path/filename patterns (`tests/`, `*.test.*`, `test_*.py`, `*_test.go`, etc.); custom naming conventions may need adaptation.
+- **Heuristic test-file detection**: files are classified by common path/filename patterns (`tests/`, `*.test.*`, `test_*.py`, `*_test.go`, etc.). Extend these with the `test-file-patterns` action input or `--test-file-patterns` CLI option. Custom globs are case-sensitive, support `*`, `**`, `?` and braces, and match repository-relative paths. Fixtures and snapshots are still classified separately.
 - **Estimated compute costs**: runner pricing uses GitHub Actions standard per-minute tiers rounded up per job (public repos receive free standard minutes; customize rates via `runner-rates-json`).
 
 ---
