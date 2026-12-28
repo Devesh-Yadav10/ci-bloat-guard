@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { BloatFinding, BloatScanResult, PullRequestDiffFile } from './types';
+import { expandBraces, globToRegExp } from './pathGlobs';
 import { isWorkflowFile, scanWorkflowFile } from './workflowScanner';
 
 export interface AddedDiffLine {
@@ -16,6 +17,7 @@ export interface BloatScanOptions {
   enableTestScan?: boolean;
   enableWorkflowScan?: boolean;
   runnerRates?: Record<string, number>;
+  testFilePatterns?: string[];
 }
 
 const TEST_FILE_PATTERNS = [
@@ -93,9 +95,14 @@ const LOCAL_OR_MOCK_HOSTS = new Set([
 
 const MOCK_CONTEXT_HINT = /\b(mock|stub|nock|msw|intercept|responses\.add|httpretty|wiremock|vi\.fn|jest\.fn|fake)\b/i;
 
-export function isTestFile(filename: string): boolean {
+export function compilePathGlobs(patterns: string[] = []): RegExp[] {
+  return patterns.flatMap(expandBraces).map(globToRegExp);
+}
+
+export function isTestFile(filename: string, customPatterns: RegExp[] = []): boolean {
   const normalized = filename.replace(/\\/g, '/');
-  return TEST_FILE_PATTERNS.some((p) => p.test(normalized));
+  return TEST_FILE_PATTERNS.some((p) => p.test(normalized)) ||
+    customPatterns.some((p) => p.test(normalized));
 }
 
 export function isFixtureOrSnapshotFile(filename: string): boolean {
@@ -450,6 +457,7 @@ export function scanPullRequestDiff(
   files: PullRequestDiffFile[],
   options: BloatScanOptions
 ): BloatScanResult {
+  const customTestPatterns = compilePathGlobs(options.testFilePatterns);
   const enableTestScan = options.enableTestScan !== false;
   const enableWorkflowScan = options.enableWorkflowScan !== false;
   const findings: BloatFinding[] = [];
@@ -478,7 +486,7 @@ export function scanPullRequestDiff(
     }
 
     const isFixture = isFixtureOrSnapshotFile(file.filename);
-    const isTest = !isFixture && isTestFile(file.filename);
+    const isTest = !isFixture && isTestFile(file.filename, customTestPatterns);
 
     if (isTest) {
       testFilesChanged += 1;

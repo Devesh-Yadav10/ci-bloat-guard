@@ -31126,48 +31126,7 @@ var XMLParser = class {
   }
 };
 
-// src/testReportParser.ts
-var xmlParser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  allowBooleanAttributes: true,
-  parseAttributeValue: false,
-  trimValues: true
-});
-function toArray(val) {
-  if (val === void 0 || val === null) {
-    return [];
-  }
-  return Array.isArray(val) ? val : [val];
-}
-function splitReportPaths(raw) {
-  const results = [];
-  let current = "";
-  let braceDepth = 0;
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i];
-    if (ch === "{") {
-      braceDepth += 1;
-      current += ch;
-    } else if (ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1);
-      current += ch;
-    } else if (ch === "\n" || ch === "\r" || ch === "," && braceDepth === 0) {
-      const trimmed = current.trim();
-      if (trimmed) {
-        results.push(trimmed);
-      }
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  const tail = current.trim();
-  if (tail) {
-    results.push(tail);
-  }
-  return results;
-}
+// src/pathGlobs.ts
 function expandBraces(pattern) {
   const start = pattern.indexOf("{");
   if (start === -1) {
@@ -31236,6 +31195,49 @@ function globToRegExp(pattern) {
   }
   regexStr += "$";
   return new RegExp(regexStr);
+}
+
+// src/testReportParser.ts
+var xmlParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: "@_",
+  allowBooleanAttributes: true,
+  parseAttributeValue: false,
+  trimValues: true
+});
+function toArray(val) {
+  if (val === void 0 || val === null) {
+    return [];
+  }
+  return Array.isArray(val) ? val : [val];
+}
+function splitReportPaths(raw) {
+  const results = [];
+  let current = "";
+  let braceDepth = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === "{") {
+      braceDepth += 1;
+      current += ch;
+    } else if (ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      current += ch;
+    } else if (ch === "\n" || ch === "\r" || ch === "," && braceDepth === 0) {
+      const trimmed = current.trim();
+      if (trimmed) {
+        results.push(trimmed);
+      }
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  const tail = current.trim();
+  if (tail) {
+    results.push(tail);
+  }
+  return results;
 }
 var IGNORED_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "dist"]);
 function staticGlobPrefix(pattern) {
@@ -32022,9 +32024,12 @@ var LOCAL_OR_MOCK_HOSTS = /* @__PURE__ */ new Set([
   "test.local"
 ]);
 var MOCK_CONTEXT_HINT = /\b(mock|stub|nock|msw|intercept|responses\.add|httpretty|wiremock|vi\.fn|jest\.fn|fake)\b/i;
-function isTestFile(filename) {
+function compilePathGlobs(patterns = []) {
+  return patterns.flatMap(expandBraces).map(globToRegExp);
+}
+function isTestFile(filename, customPatterns = []) {
   const normalized = filename.replace(/\\/g, "/");
-  return TEST_FILE_PATTERNS.some((p) => p.test(normalized));
+  return TEST_FILE_PATTERNS.some((p) => p.test(normalized)) || customPatterns.some((p) => p.test(normalized));
 }
 function isFixtureOrSnapshotFile(filename) {
   const normalized = filename.replace(/\\/g, "/");
@@ -32293,6 +32298,7 @@ function extractAddedTestBlocks(addedLines, codeOnlyLines) {
   return blocks;
 }
 function scanPullRequestDiff(files, options) {
+  const customTestPatterns = compilePathGlobs(options.testFilePatterns);
   const enableTestScan = options.enableTestScan !== false;
   const enableWorkflowScan = options.enableWorkflowScan !== false;
   const findings = [];
@@ -32313,7 +32319,7 @@ function scanPullRequestDiff(files, options) {
       continue;
     }
     const isFixture = isFixtureOrSnapshotFile(file.filename);
-    const isTest = !isFixture && isTestFile(file.filename);
+    const isTest = !isFixture && isTestFile(file.filename, customTestPatterns);
     if (isTest) {
       testFilesChanged += 1;
       addedTestLines += file.additions;
@@ -32732,6 +32738,7 @@ function readConfigFromInputs() {
     slowTestThresholdMs: Math.max(1, parseNumberInput("slow-test-threshold-ms", 2e3)),
     topSlowTests: Math.max(1, Math.floor(parseNumberInput("top-slow-tests", 10))),
     enableBloatScan: parseBooleanInput("enable-bloat-scan", true),
+    testFilePatterns: splitReportPaths(getInput("test-file-patterns")),
     enableWorkflowScan: parseBooleanInput("enable-workflow-scan", true),
     maxFixtureKb: Math.max(1, parseNumberInput("max-fixture-kb", 100)),
     maxTestToSrcRatio: Math.max(1, parseNumberInput("max-test-to-src-ratio", 5)),
@@ -32975,6 +32982,7 @@ async function run() {
           minTestLinesForRatio: config.minTestLinesForRatio,
           cwd: process.cwd(),
           enableTestScan: config.enableBloatScan,
+          testFilePatterns: config.testFilePatterns,
           enableWorkflowScan: config.enableWorkflowScan,
           runnerRates: config.runnerRates
         });

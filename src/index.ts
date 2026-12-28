@@ -51,6 +51,7 @@ export function readConfigFromInputs(): GuardConfig {
     slowTestThresholdMs: Math.max(1, parseNumberInput('slow-test-threshold-ms', 2000)),
     topSlowTests: Math.max(1, Math.floor(parseNumberInput('top-slow-tests', 10))),
     enableBloatScan: parseBooleanInput('enable-bloat-scan', true),
+    testFilePatterns: splitReportPaths(core.getInput('test-file-patterns')),
     enableWorkflowScan: parseBooleanInput('enable-workflow-scan', true),
     maxFixtureKb: Math.max(1, parseNumberInput('max-fixture-kb', 100)),
     maxTestToSrcRatio: Math.max(1, parseNumberInput('max-test-to-src-ratio', 5)),
@@ -392,6 +393,7 @@ export async function run(): Promise<void> {
           minTestLinesForRatio: config.minTestLinesForRatio,
           cwd: process.cwd(),
           enableTestScan: config.enableBloatScan,
+          testFilePatterns: config.testFilePatterns,
           enableWorkflowScan: config.enableWorkflowScan,
           runnerRates: config.runnerRates,
         });
