@@ -274,7 +274,7 @@ with:
 
 `ci-bloat-guard` uses a lightweight, zero-AST scanner to stay fast and language-agnostic across JS/TS, Python, Go, Rust, and Java:
 
-- **JSX text apostrophes** (e.g. `render(<p>Don't panic</p>); await page.waitForTimeout(1000);`): an apostrophe in inline JSX prose can mask the remainder of that line.
+- **Complex JSX**: inline text-only paired tags are recognized; multiline or mixed JSX text/expression nodes may still require explicit suppression or a separate line.
 - **Heuristic test-file detection**: files are classified by common path/filename patterns (`tests/`, `*.test.*`, `test_*.py`, `*_test.go`, etc.); custom conventions can be included using `test-file-patterns` or `--test-file-patterns` (supports `*`, `**`, `?`, and brace alternatives).
 - **Estimated compute costs**: runner pricing uses GitHub Actions standard per-minute tiers rounded up per job (public repos receive free standard minutes; customize rates via `runner-rates-json`).
 

@@ -213,6 +213,7 @@ export function maskStringsAndComments(
   const ext = extname(filename).toLowerCase();
   const usesRegexLiterals = /^\.[cm]?[jt]sx?$/.test(ext);
   const usesHashComment = HASH_COMMENT_EXTENSIONS.has(ext);
+  const usesJsx = ext === '.jsx' || ext === '.tsx';
 
   let inBlockComment = false;
   let inBacktick = false;
@@ -307,6 +308,17 @@ export function maskStringsAndComments(
       }
 
       // Not currently inside a string or comment
+      // Mask simple inline JSX prose as text, not as JavaScript strings.
+      // Only match a complete paired tag with no expressions in its text or
+      // attributes; leave nested/complex JSX to the existing scanner.
+      if (usesJsx && ch === '<') {
+        const textNode = line.slice(i).match(/^<([A-Za-z][\w:.-]*)(?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"{}<>]*"|'[^'{}<>]*'))?)*\s*>([^<>{}]+)<\/\1\s*>/);
+        if (textNode) {
+          i += textNode[0].length;
+          lastToken = i - 1;
+          continue;
+        }
+      }
       if (usesHashComment && ch === '#') {
         break; // Rest of line is comment
       }

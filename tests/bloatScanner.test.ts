@@ -372,6 +372,36 @@ describe('JavaScript regex literals', () => {
     ]);
   });
 
+  it.each(['tsx', 'jsx'])('detects sleeps after JSX prose in %s without treating strings or prose as code', (ext) => {
+    const content = [
+      "render(<p>Don't panic</p>); await page.waitForTimeout(1000);",
+      "render(<span title='hello'>user's time.sleep(5)</span>);",
+      "expect(x).toBe('time.sleep(5)');",
+      "render(<p>{page.waitForTimeout(1000)}</p>);",
+    ];
+    const result = scanPullRequestDiff(
+      [{
+        filename: `tests/widget.test.${ext}`, status: 'modified', additions: content.length,
+        deletions: 0, patch: '@@ -0,0 +1,4 @@\n' + content.map((line) => '+' + line).join('\n'),
+      }],
+      { maxFixtureKb: 100, maxTestToSrcRatio: 5, minTestLinesForRatio: 150 }
+    );
+    expect(result.findings.map((f) => [f.ruleId, f.line])).toEqual([
+      ['hardcoded-sleep', 1],
+      ['hardcoded-sleep', 4],
+    ]);
+  });
+
+  it('keeps normal non-JSX string masking unchanged', () => {
+    const code = "const example = '<p>time.sleep(5)</p>'; await page.waitForTimeout(1000);";
+    for (const file of ['test.ts', 'test.js', 'test.py']) {
+      const [masked] = maskStringsAndComments([{ lineNumber: 1, content: code }], file);
+      expect(masked).not.toContain('time.sleep');
+      expect(masked).toContain('page.waitForTimeout(1000)');
+      expect(masked).toHaveLength(code.length);
+    }
+  });
+
   it('keeps division operators and masks strings on the same line', () => {
     const code = 'const ratio = a / b / c; const x = a! / b / c; const text = "page.waitForTimeout(1000)";';
     const [masked] = maskStringsAndComments([{ lineNumber: 1, content: code }], 'test.ts');
