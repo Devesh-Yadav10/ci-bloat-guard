@@ -6,6 +6,23 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli';
 
 describe('local CLI', () => {
+  it('scans custom untracked test paths supplied on the CLI', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-pattern-'));
+    try {
+      execFileSync('git', ['init', '-b', 'main'], { cwd: dir, stdio: 'ignore' });
+      mkdirSync(join(dir, 'qa'), { recursive: true });
+      writeFileSync(join(dir, 'qa', 'check.ts'), 'await page.waitForTimeout(2000);\n');
+      const before = runCli(['--json'], dir);
+      expect(before.report?.bloat?.testFilesChanged).toBe(0);
+      const after = runCli(['--test-file-patterns', 'qa/**/*.ts', '--json'], dir);
+      expect(after.report?.bloat?.testFilesChanged).toBe(1);
+      expect(after.report?.bloat?.findings.map((f) => f.ruleId)).toContain('hardcoded-sleep');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+
   it('scans untracked test files, oversized fixtures, and brace-glob test reports', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-cli-'));
     try {

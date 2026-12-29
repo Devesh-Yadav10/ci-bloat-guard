@@ -8,6 +8,23 @@ import {
 import { PullRequestDiffFile } from '../src/types';
 
 describe('bloatScanner', () => {
+  it('extends test-file globs, preserving built-ins and fixture precedence', () => {
+    const entries: PullRequestDiffFile[] = ['qa/check.ts', 'qa/deep/check.ts', 'tests/core.test.ts', 'src/check.ts', 'qa/fixtures/data.json'].map(
+      (filename) => ({ filename, status: 'added', additions: 1, deletions: 0,
+        patch: '@@ -0,0 +1 @@\n+await page.waitForTimeout(2000);', sizeBytes: 1 })
+    );
+    const base = { maxFixtureKb: 100, maxTestToSrcRatio: 5, minTestLinesForRatio: 150 };
+    const before = scanPullRequestDiff(entries, base);
+    expect(before.testFilesChanged).toBe(1);
+    const after = scanPullRequestDiff(entries, { ...base, testFilePatterns: ['qa/**'] });
+    expect(after.testFilesChanged).toBe(3);
+    expect(after.addedTestLines).toBe(3);
+    expect(after.addedSourceLines).toBe(1);
+    expect(after.findings.filter((f) => f.ruleId === 'hardcoded-sleep').map((f) => f.file))
+      .toEqual(['qa/check.ts', 'qa/deep/check.ts', 'tests/core.test.ts']);
+  });
+
+
   it('extracts accurate line numbers and preserves added lines starting with ++', () => {
     const patch = `--- a/tests/counter.test.ts
 +++ b/tests/counter.test.ts

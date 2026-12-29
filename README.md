@@ -161,6 +161,9 @@ npx ci-bloat-guard --base origin/main
 # Parse JUnit XML, Vitest/Jest, Go, Playwright, CTRF, or Rust libtest reports
 npx ci-bloat-guard --base origin/main --reports "reports/*.{xml,json,jsonl}" --slow-ms 1500
 
+# Extend built-in test detection for a custom QA folder
+npx ci-bloat-guard --base origin/main --test-file-patterns "qa/**/*.ts,it/**/*.js"
+
 # Fail locally (exit code 1) if any high-severity test or workflow cost findings exist
 npx ci-bloat-guard --base origin/main --max-bloat-findings 0
 ```
@@ -198,6 +201,7 @@ Once installed globally, run `ci-bloat-guard --base origin/main` in any Git repo
 | `slow-test-threshold-ms` | `2000` | Threshold in milliseconds to flag individual slow tests. |
 | `top-slow-tests` | `10` | Maximum number of slowest tests listed in the report. |
 | `enable-bloat-scan` | `true` | Enable static AI test bloat scanning on PR diff lines. |
+| `test-file-patterns` | empty | Additional repository-relative test-file globs, comma or newline separated (e.g. `qa/**/*.ts,it/**/*.js`). Fixture/snapshot detection still takes precedence. |
 | `enable-workflow-scan` | `true` | Enable static cost-spike scanning on PR edits to `.github/workflows/*.{yml,yaml}`. |
 | `max-fixture-kb` | `100` | Flag added/modified fixture or snapshot files larger than this size in KB. |
 | `max-test-to-src-ratio` | `5` | Warn when added test lines exceed this multiple of added source lines. |
@@ -266,7 +270,7 @@ with:
 `ci-bloat-guard` uses a lightweight, zero-AST scanner to stay fast and language-agnostic across JS/TS, Python, Go, Rust, and Java:
 
 - **JSX text apostrophes** (e.g. `render(<p>Don't panic</p>); await page.waitForTimeout(1000);`): an apostrophe in inline JSX prose can mask the remainder of that line.
-- **Heuristic test-file detection**: files are classified by common path/filename patterns (`tests/`, `*.test.*`, `test_*.py`, `*_test.go`, etc.); custom naming conventions may need adaptation.
+- **Heuristic test-file detection**: files are classified by common path/filename patterns (`tests/`, `*.test.*`, `test_*.py`, `*_test.go`, etc.); custom conventions can be included using `test-file-patterns` or `--test-file-patterns` (supports `*`, `**`, `?`, and brace alternatives).
 - **Estimated compute costs**: runner pricing uses GitHub Actions standard per-minute tiers rounded up per job (public repos receive free standard minutes; customize rates via `runner-rates-json`).
 
 ---

@@ -24,6 +24,7 @@ export interface GuardConfig {
   slowTestThresholdMs: number;
   topSlowTests: number;
   enableBloatScan: boolean;
+  testFilePatterns: string[];
   enableWorkflowScan: boolean;
   maxFixtureKb: number;
   maxTestToSrcRatio: number;
