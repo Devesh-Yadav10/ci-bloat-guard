@@ -26,6 +26,8 @@ export interface GuardConfig {
   enableBloatScan: boolean;
   testFilePatterns: string[];
   enableWorkflowScan: boolean;
+  ignorePaths: string[];
+  disabledRules: string[];
   maxFixtureKb: number;
   maxTestToSrcRatio: number;
   minTestLinesForRatio: number;

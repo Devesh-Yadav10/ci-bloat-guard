@@ -164,6 +164,9 @@ npx ci-bloat-guard --base origin/main --reports "reports/*.{xml,json,jsonl}" --s
 # Extend built-in test detection for a custom QA folder
 npx ci-bloat-guard --base origin/main --test-file-patterns "qa/**/*.ts,it/**/*.js"
 
+# Exclude generated tests and disable one rule
+npx ci-bloat-guard --ignore-paths "e2e/**,tests/legacy/**" --disabled-rules "test-to-source-ratio"
+
 # Fail locally (exit code 1) if any high-severity test or workflow cost findings exist
 npx ci-bloat-guard --base origin/main --max-bloat-findings 0
 ```
@@ -203,6 +206,8 @@ Once installed globally, run `ci-bloat-guard --base origin/main` in any Git repo
 | `enable-bloat-scan` | `true` | Enable static AI test bloat scanning on PR diff lines. |
 | `test-file-patterns` | empty | Additional repository-relative test-file globs, comma or newline separated (e.g. `qa/**/*.ts,it/**/*.js`). Fixture/snapshot detection still takes precedence. |
 | `enable-workflow-scan` | `true` | Enable static cost-spike scanning on PR edits to `.github/workflows/*.{yml,yaml}`. |
+| `ignore-paths` | empty | Comma/newline-separated path globs excluded from static scanning and line counts. |
+| `disabled-rules` | empty | Comma-separated rule IDs to disable; unknown IDs produce a warning. |
 | `max-fixture-kb` | `100` | Flag added/modified fixture or snapshot files larger than this size in KB. |
 | `max-test-to-src-ratio` | `5` | Warn when added test lines exceed this multiple of added source lines. |
 | `min-test-lines-for-ratio` | `150` | Minimum added test lines before checking test-to-source ratio. |
