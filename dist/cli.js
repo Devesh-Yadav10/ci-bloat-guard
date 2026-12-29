@@ -762,6 +762,7 @@ function maskStringsAndComments(addedLines, filename) {
   const ext = (0, import_node_path.extname)(filename).toLowerCase();
   const usesRegexLiterals = /^\.[cm]?[jt]sx?$/.test(ext);
   const usesHashComment = HASH_COMMENT_EXTENSIONS.has(ext);
+  const usesJsx = ext === ".jsx" || ext === ".tsx";
   let inBlockComment = false;
   let inBacktick = false;
   let templateBraceStack = [];
@@ -842,6 +843,14 @@ function maskStringsAndComments(addedLines, filename) {
           i += 1;
         }
         continue;
+      }
+      if (usesJsx && ch === "<") {
+        const textNode = line.slice(i).match(/^<([A-Za-z][\w:.-]*)(?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"{}<>]*"|'[^'{}<>]*'))?)*\s*>([^<>{}]+)<\/\1\s*>/);
+        if (textNode) {
+          i += textNode[0].length;
+          lastToken = i - 1;
+          continue;
+        }
       }
       if (usesHashComment && ch === "#") {
         break;
