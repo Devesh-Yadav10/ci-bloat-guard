@@ -42,6 +42,8 @@ Options:
   --max-fixture-kb <kb>        Fixture/snapshot size warning limit in KB (default: 100)
   --max-bloat-findings <n>     Exit code 1 if high-severity findings exceed <n> (default: -1, disabled)
   --test-file-patterns <globs> Extend test-file matching with comma/newline-separated globs
+  --ignore-paths <globs>       Comma/newline-separated paths to exclude from static scans
+  --disabled-rules <ids>       Comma-separated rule IDs to disable
   --no-workflow-scan           Disable GitHub Actions workflow YAML cost guard
   --json                       Print JSON report instead of Markdown
   --help                       Show this help message
@@ -142,6 +144,9 @@ export function runCli(
   const maxFixtureKb = Number(getArgValue(argv, '--max-fixture-kb') ?? '100');
   const maxBloatFindings = Number(getArgValue(argv, '--max-bloat-findings') ?? '-1');
   const enableWorkflowScan = !hasFlag(argv, '--no-workflow-scan');
+  const ignorePaths = splitReportPaths(getArgValue(argv, '--ignore-paths') ?? '');
+  const disabledRules = splitReportPaths(getArgValue(argv, '--disabled-rules') ?? '');
+  const warnings: string[] = [];
   const asJson = hasFlag(argv, '--json');
 
   let rawDiff = '';
@@ -171,6 +176,9 @@ export function runCli(
     cwd,
     enableWorkflowScan,
     testFilePatterns,
+    ignorePaths,
+    disabledRules,
+    warn: (message) => warnings.push(message),
   });
 
   const reportPatterns = splitReportPaths(reportsArg);
@@ -185,7 +193,7 @@ export function runCli(
         })
       : null;
 
-  const notes = [diffNote];
+  const notes = [diffNote, ...warnings];
   if (reportPatterns.length > 0 && !tests) {
     notes.push(
       `Configured \`--reports\` (${reportPatterns.join(', ')}) matched 0 readable test report files.`

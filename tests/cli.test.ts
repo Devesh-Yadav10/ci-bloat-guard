@@ -82,6 +82,23 @@ describe('local CLI', () => {
     }
   });
 
+  it('supports ignore paths and disabled rules for untracked files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-ignore-'));
+    try {
+      execFileSync('git', ['init', '-b', 'main'], { cwd: dir, stdio: 'ignore' });
+      mkdirSync(join(dir, 'tests', 'legacy'), { recursive: true });
+      writeFileSync(join(dir, 'tests', 'legacy', 'a.test.ts'), 'await fetch("https://api.stripe.com/v1/charges");\n');
+      writeFileSync(join(dir, 'tests', 'b.test.ts'), 'await page.waitForTimeout(1000); await fetch("https://api.stripe.com/v1/charges");\n');
+      const res = runCli(['--ignore-paths', 'tests/legacy/**', '--disabled-rules', 'hardcoded-sleep,typo', '--json'], dir);
+      expect(res.report?.bloat?.addedTestLines).toBe(1);
+      expect(res.report?.bloat?.findings.map((finding) => finding.ruleId)).toEqual(['unmocked-network']);
+      expect(res.report?.ci.notes).toContain('Unknown disabled rule ID: typo');
+      expect(() => JSON.parse(res.output)).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('warns when --reports pattern matches zero readable files', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-bloat-guard-cli-zero-'));
     try {

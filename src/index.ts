@@ -53,6 +53,8 @@ export function readConfigFromInputs(): GuardConfig {
     enableBloatScan: parseBooleanInput('enable-bloat-scan', true),
     testFilePatterns: splitReportPaths(core.getInput('test-file-patterns')),
     enableWorkflowScan: parseBooleanInput('enable-workflow-scan', true),
+    ignorePaths: splitReportPaths(core.getInput('ignore-paths')),
+    disabledRules: splitReportPaths(core.getInput('disabled-rules')),
     maxFixtureKb: Math.max(1, parseNumberInput('max-fixture-kb', 100)),
     maxTestToSrcRatio: Math.max(1, parseNumberInput('max-test-to-src-ratio', 5)),
     minTestLinesForRatio: Math.max(1, Math.floor(parseNumberInput('min-test-lines-for-ratio', 150))),
@@ -398,6 +400,9 @@ export async function run(): Promise<void> {
           testFilePatterns: config.testFilePatterns,
           enableWorkflowScan: config.enableWorkflowScan,
           runnerRates: config.runnerRates,
+          ignorePaths: config.ignorePaths,
+          disabledRules: config.disabledRules,
+          warn: core.warning,
         });
         emitBloatAnnotations(bloatResult.findings);
       } catch (err) {

@@ -20,6 +20,8 @@ describe('index helpers', () => {
   });
 
   it('readConfigFromInputs preserves brace globs and monthly projection settings', () => {
+    process.env['INPUT_IGNORE-PATHS'] = 'e2e/**,tests/{old,new}/**\n**/*.generated.test.ts';
+    process.env['INPUT_DISABLED-RULES'] = 'hardcoded-sleep,duplicate-test-block';
     process.env['INPUT_TEST-REPORT-PATHS'] = 'reports/*.{xml,json},junit.xml';
     process.env['INPUT_BASELINE-RUNS'] = '3';
     process.env['INPUT_TEST-FILE-PATTERNS'] = 'qa/**/*.{ts,js},it/**/*.js\nfeature_tests/**';
@@ -30,6 +32,8 @@ describe('index helpers', () => {
     process.env['INPUT_PROJECTION-WINDOW-DAYS'] = '3'; // clamped up to 7
 
     const config = readConfigFromInputs();
+    expect(config.ignorePaths).toEqual(['e2e/**', 'tests/{old,new}/**', '**/*.generated.test.ts']);
+    expect(config.disabledRules).toEqual(['hardcoded-sleep', 'duplicate-test-block']);
     expect(config.testReportPaths).toEqual(['reports/*.{xml,json}', 'junit.xml']);
     expect(config.baselineRuns).toBe(3);
     expect(config.testFilePatterns).toEqual(['qa/**/*.{ts,js}', 'it/**/*.js', 'feature_tests/**']);

@@ -24,6 +24,47 @@ describe('bloatScanner', () => {
       .toEqual(['qa/check.ts', 'qa/deep/check.ts', 'tests/core.test.ts']);
   });
 
+  it('combines custom test patterns with ignored paths', () => {
+    const files: PullRequestDiffFile[] = ['qa/keep.ts', 'qa/skip.ts'].map(filename => ({
+      filename, status: 'added', additions: 1, deletions: 0,
+      patch: '@@ -0,0 +1 @@\n+await page.waitForTimeout(2000);',
+    }));
+    const result = scanPullRequestDiff(files, {
+      maxFixtureKb: 100, maxTestToSrcRatio: 5, minTestLinesForRatio: 150,
+      testFilePatterns: ['qa/**'], ignorePaths: ['qa/skip.ts'],
+    });
+    expect(result.testFilesChanged).toBe(1);
+    expect(result.addedTestLines).toBe(1);
+    expect(result.findings.map(f => f.file)).toEqual(['qa/keep.ts']);
+  });
+
+  it('excludes ignored paths from findings and counts while selectively disabling rules', () => {
+    const testFile = (filename: string, content: string): PullRequestDiffFile => ({
+      filename, status: 'added', additions: 1, deletions: 0,
+      patch: '@@ -0,0 +1,1 @@\n+' + content,
+    });
+    const warnings: string[] = [];
+    const result = scanPullRequestDiff([
+      testFile('e2e/legacy.test.ts', 'await page.waitForTimeout(2000);'),
+      testFile('tests/keep.test.ts', 'await page.waitForTimeout(2000); await fetch("https://api.stripe.com/v1/charges");'),
+      testFile('tests/foo.generated.test.ts', 'await fetch("https://api.stripe.com/v1/charges");'),
+      testFile('src/ignored.ts', 'const x = 1;'),
+      testFile('src/kept.ts', 'const x = 1;'),
+      { filename: 'tests/fixtures/big.snap', status: 'added', additions: 0, deletions: 0, sizeBytes: 204800 },
+    ], {
+      maxFixtureKb: 100, maxTestToSrcRatio: 0.5, minTestLinesForRatio: 1,
+      ignorePaths: ['e2e/**', '**/*.generated.test.ts', 'src/ignored.ts'],
+      disabledRules: ['hardcoded-sleep', 'test-to-source-ratio', 'unknown-rule'],
+      warn: (message) => warnings.push(message),
+    });
+    expect(result.filesScanned).toBe(3);
+    expect(result.testFilesChanged).toBe(1);
+    expect(result.addedTestLines).toBe(1);
+    expect(result.addedSourceLines).toBe(1);
+    expect(result.testToSourceRatio).toBe(1);
+    expect(result.findings.map((finding) => finding.ruleId)).toEqual(['unmocked-network', 'oversized-fixture']);
+    expect(warnings).toEqual(['Unknown disabled rule ID: unknown-rule']);
+  });
 
   it('extracts accurate line numbers and preserves added lines starting with ++', () => {
     const patch = `--- a/tests/counter.test.ts

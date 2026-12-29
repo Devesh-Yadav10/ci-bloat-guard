@@ -31961,6 +31961,18 @@ function scanWorkflowFile(file, options = {}) {
 }
 
 // src/bloatScanner.ts
+var KNOWN_RULES = {
+  "hardcoded-sleep": true,
+  "unmocked-network": true,
+  "oversized-fixture": true,
+  "duplicate-test-block": true,
+  "test-to-source-ratio": true,
+  "assertionless-test": true,
+  "workflow-expensive-runner": true,
+  "workflow-matrix-expansion": true,
+  "workflow-removed-concurrency": true,
+  "workflow-removed-cache": true
+};
 var TEST_FILE_PATTERNS = [
   /(^|\/)(__tests__|tests?|specs?|e2e|integration)(\/|$)/i,
   /\.(test|spec)\.[cm]?[jt]sx?$/i,
@@ -32304,16 +32316,28 @@ function scanPullRequestDiff(files, options) {
   const enableTestScan = options.enableTestScan !== false;
   const enableWorkflowScan = options.enableWorkflowScan !== false;
   const findings = [];
+  const ignored = (options.ignorePaths ?? []).flatMap(expandBraces).map(globToRegExp);
+  const disabled = new Set(options.disabledRules ?? []);
+  for (const rule of disabled) {
+    if (!Object.hasOwn(KNOWN_RULES, rule)) {
+      (options.warn ?? console.warn)(`Unknown disabled rule ID: ${rule}`);
+    }
+  }
+  const enabled = (rule) => !disabled.has(rule);
+  let filesScanned = 0;
   let testFilesChanged = 0;
   let addedTestLines = 0;
   let addedSourceLines = 0;
   const duplicateBodyMap = /* @__PURE__ */ new Map();
   for (const file of files) {
+    const normalizedPath = file.filename.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (ignored.some((pattern) => pattern.test(normalizedPath))) continue;
+    filesScanned += 1;
     if (enableWorkflowScan && isWorkflowFile(file.filename)) {
       findings.push(
         ...scanWorkflowFile(file, {
           runnerRates: options.runnerRates
-        })
+        }).filter((finding) => enabled(finding.ruleId))
       );
       continue;
     }
@@ -32328,7 +32352,7 @@ function scanPullRequestDiff(files, options) {
     } else if (!isFixture && isSourceCodeFile(file.filename)) {
       addedSourceLines += file.additions;
     }
-    if (isFixture && file.status !== "removed") {
+    if (enabled("oversized-fixture") && isFixture && file.status !== "removed") {
       let sizeBytes = file.sizeBytes ?? 0;
       if (sizeBytes === 0 && options.cwd) {
         const diskPath = (0, import_node_path2.resolve)(options.cwd, file.filename);
@@ -32372,7 +32396,7 @@ function scanPullRequestDiff(files, options) {
       if (codeOnly.trim().length === 0) {
         continue;
       }
-      for (const pattern of SLEEP_PATTERNS) {
+      for (const pattern of enabled("hardcoded-sleep") ? SLEEP_PATTERNS : []) {
         const match = codeOnly.match(pattern.regex);
         if (!match) {
           continue;
@@ -32397,7 +32421,7 @@ function scanPullRequestDiff(files, options) {
         });
         break;
       }
-      if (!MOCK_CONTEXT_HINT.test(codeOnly)) {
+      if (enabled("unmocked-network") && !MOCK_CONTEXT_HINT.test(codeOnly)) {
         for (const netMatch of entry.content.matchAll(NETWORK_CALL_REGEX)) {
           const matchIndex = netMatch.index ?? -1;
           if (matchIndex < 0 || codeOnly[matchIndex] === " ") {
@@ -32422,12 +32446,12 @@ function scanPullRequestDiff(files, options) {
     const blocks = extractAddedTestBlocks(addedLines, codeOnlyLines);
     for (const block of blocks) {
       const signature = normalizeTestBody(block.bodyLines);
-      if (signature.length >= 40) {
+      if (enabled("duplicate-test-block") && signature.length >= 40) {
         const list = duplicateBodyMap.get(signature) ?? [];
         list.push({ file: file.filename, name: block.name, line: block.startLine });
         duplicateBodyMap.set(signature, list);
       }
-      if (!block.ignored && !SMOKE_TEST_NAME_HINT.test(block.name)) {
+      if (enabled("assertionless-test") && !block.ignored && !SMOKE_TEST_NAME_HINT.test(block.name)) {
         const nonEmptyCodeLines = block.codeLines.map((l) => l.trim()).filter((l) => l.length > 0 && !/^[}\]);,]+$/.test(l));
         const looksClosed = !block.isJsStyle || block.bodyLines.some((l) => /^\s*\}\s*\)\s*;?\s*$/.test(l));
         const joinedCode = block.codeLines.join("\n");
@@ -32461,7 +32485,7 @@ function scanPullRequestDiff(files, options) {
   let testToSourceRatio = null;
   if (addedSourceLines > 0 && addedTestLines > 0) {
     testToSourceRatio = Math.round(addedTestLines / addedSourceLines * 10) / 10;
-    if (addedTestLines >= options.minTestLinesForRatio && testToSourceRatio > options.maxTestToSrcRatio) {
+    if (enabled("test-to-source-ratio") && addedTestLines >= options.minTestLinesForRatio && testToSourceRatio > options.maxTestToSrcRatio) {
       findings.push({
         ruleId: "test-to-source-ratio",
         severity: "low",
@@ -32472,7 +32496,7 @@ function scanPullRequestDiff(files, options) {
     }
   }
   return {
-    filesScanned: files.length,
+    filesScanned,
     testFilesChanged,
     addedTestLines,
     addedSourceLines,
@@ -32745,6 +32769,8 @@ function readConfigFromInputs() {
     enableBloatScan: parseBooleanInput("enable-bloat-scan", true),
     testFilePatterns: splitReportPaths(getInput("test-file-patterns")),
     enableWorkflowScan: parseBooleanInput("enable-workflow-scan", true),
+    ignorePaths: splitReportPaths(getInput("ignore-paths")),
+    disabledRules: splitReportPaths(getInput("disabled-rules")),
     maxFixtureKb: Math.max(1, parseNumberInput("max-fixture-kb", 100)),
     maxTestToSrcRatio: Math.max(1, parseNumberInput("max-test-to-src-ratio", 5)),
     minTestLinesForRatio: Math.max(1, Math.floor(parseNumberInput("min-test-lines-for-ratio", 150))),
@@ -32991,7 +33017,10 @@ async function run() {
           enableTestScan: config.enableBloatScan,
           testFilePatterns: config.testFilePatterns,
           enableWorkflowScan: config.enableWorkflowScan,
-          runnerRates: config.runnerRates
+          runnerRates: config.runnerRates,
+          ignorePaths: config.ignorePaths,
+          disabledRules: config.disabledRules,
+          warn: warning
         });
         emitBloatAnnotations(bloatResult.findings);
       } catch (err) {

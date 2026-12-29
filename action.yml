@@ -50,6 +50,14 @@ inputs:
     description: 'Scan PR changes to .github/workflows/*.{yml,yaml} for cost spikes (expensive runners, matrix explosions, removed concurrency or cache).'
     required: false
     default: 'true'
+  ignore-paths:
+    description: 'Comma or newline-separated path globs to exclude from static scans and line-ratio counts.'
+    required: false
+    default: ''
+  disabled-rules:
+    description: 'Comma-separated rule IDs to disable while leaving other rules active.'
+    required: false
+    default: ''
   max-fixture-kb:
     description: 'Flag added test fixture or snapshot files larger than this size in KB.'
     required: false
